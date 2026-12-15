@@ -36,6 +36,28 @@ Windows headers are included with inconsistent letter case. Compile once, then l
 
 glslang expects a generated `glslang/build_info.h`. Create it from `build_info.h.tmpl` with the version 15.4.0 filled in (major 15, minor 4, patch 0, empty flavor).
 
+### On Windows
+
+The same scripts run natively in Git for Windows' bash, with LLVM for Windows
+(clang-cl and lld-link 18 or newer), Visual Studio 2022 (MSVC and the Windows
+SDK) instead of xwin, and Python for Windows. Unity 2020.3.30f1 can be
+installed silently, without the Hub, with its two installers
+(`UnitySetup64-2020.3.30f1.exe` and
+`UnitySetup-Windows-IL2CPP-Support-for-Editor-2020.3.30f1.exe`, both with
+`/S /D=<folder>`).
+
+```
+tools/windows/setup_build_env.sh <env dir> <path to python.exe>
+. <env dir>/env.sh
+```
+
+It provides the tool names the scripts call (`clang-cl-18`, `lld-link-18`,
+`llvm-lipo-18`, `python3`), an `MSVC_SYSROOT` made of junctions to the
+installed MSVC and SDK, and the `unistd.h` stand-in zlib needs. The scripts
+don't quote every path: keep the env dir, `WORK` and the Unity and source
+folders on paths without spaces (a junction to a folder with spaces works).
+Remove those junctions with `rmdir`, not `rm -rf`, which would follow them.
+
 ## 1. Game files
 
 Extract from the `.dmg`:
@@ -51,7 +73,9 @@ APP="$WORK/dmg/.../Castlevania Grimoire of Souls.app/Contents"
 lipo -thin arm64 "$APP/Frameworks/GameAssembly.dylib" -output $WORK/GameAssembly_arm64.dylib
 ```
 
-Run Il2CppDumper on `GameAssembly.dylib` with `Resources/Data/il2cpp_data/Metadata/global-metadata.dat`, writing into `$WORK/dump`.
+(Without `lipo`: `tools/analysis/thin_macho.py <universal> <out>`.)
+
+Run Il2CppDumper on `GameAssembly_arm64.dylib` with `Resources/Data/il2cpp_data/Metadata/global-metadata.dat`, writing into `$WORK/dump`, and copy `dump/script.json` to `$WORK/script.json`, where the translation script reads it.
 
 ## 2. Analysis
 
@@ -60,11 +84,11 @@ These produce the function tables and type information the translator needs (eac
 | Output | Tool |
 |---|---|
 | `registration.json`: code pointers of the IL2CPP registration tables | `tools/recomp/registration_tables.py <arm64> 0x3ad2790 registration.json 0x3ad3308` |
-| `ft_all.json`: functions to translate | `tools/analysis/function_table.py`, `tools/recomp/classify_text.py` (generated code vs. the libil2cpp runtime) |
+| `ft_all.json`: functions to translate | `tools/analysis/function_table.py` (il2cpp section), `tools/recomp/classify_text.py` (generated code vs. the libil2cpp runtime in `__text`), then `tools/recomp/merge_function_tables.py` joins the two |
 | runtime function names | `tools/recomp/match_runtime.py` against a libil2cpp built with symbols (`tools/recomp/align_object.py` helps) |
 | `type_classes.json`: how value types are passed under AAPCS64 | `tools/recomp/classify_types.py dump/il2cpp.h dump/script.json type_classes.json` |
 | `lsda.json`: exception tables | `tools/recomp/lsda.py <arm64> lsda.json` |
-| `ft_gap.json`: compiler-outlined helpers outside the tables | `tools/recomp/leaf_closure.py`, then `tools/recomp/gap_functions.py` |
+| `ft_gap.json`: compiler-outlined helpers outside the tables | after a first translation: `tools/recomp/leaf_closure.py` (its `handled.txt` lists the addresses in the `RegisterImport` calls of `recomp/winbuild/*_imports.cpp`), then `tools/recomp/gap_functions.py` |
 
 ## 3. Translation
 
