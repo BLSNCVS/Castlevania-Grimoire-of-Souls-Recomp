@@ -39,7 +39,11 @@ with tempfile.TemporaryDirectory() as tmp:
             f.write(f'extern "C" const size_t size_{i} = sizeof({t});\n')
             f.write(f'extern "C" const size_t align_{i} = alignof({t});\n')
     ir = os.path.join(tmp, "classify.ll")
-    subprocess.run(["clang++", "--target=aarch64-linux-gnu", "--sysroot=/usr/aarch64-linux-gnu", "-x", "c++",
+    # only stdint.h and stddef.h are needed: without an aarch64 sysroot
+    # (Windows), clang's own freestanding headers provide them
+    sysroot = "/usr/aarch64-linux-gnu"
+    target = [f"--sysroot={sysroot}"] if os.path.isdir(sysroot) else ["-ffreestanding"]
+    subprocess.run(["clang++", "--target=aarch64-linux-gnu", *target, "-x", "c++",
                     "-O1", "-S", "-emit-llvm", "-w", src, "-o", ir], check=True)
     text = open(ir).read()
 
@@ -50,7 +54,7 @@ def classify(irtype):
         return {"kind": "hfa", "elem": m.group(2), "count": int(m.group(1))}
     if irtype in ("float", "double"):
         return {"kind": "hfa", "elem": irtype, "count": 1}
-    m = re.match(r"\[(\d+) x i64\]$", irtype)
+    m = re.match(r"\[(\d+) x (?:i64|ptr)\]$", irtype)  # newer clang: [2 x ptr]
     if m:
         return {"kind": "int", "regs": int(m.group(1))}
     if re.match(r"i\d+$", irtype):
