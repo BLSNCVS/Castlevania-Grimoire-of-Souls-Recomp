@@ -7,11 +7,13 @@
 //   SPFXCameraSimple/SPFXCameraCommandBuffer.UpdateVRev()  effects' vertical reverse
 //   gsVideoPlayer.ErrorProc(VideoPlayer, string)  logs videos Windows can't decode
 //   ope_og.Director.Loader / outMuseumModel.Enemy.Director .Finalize()  keep models' bundles
+//   ope_og.PlayAnimation(int, float)     the hub/roster animation each character was asked for
 #include <atomic>
 #include <cstdlib>
 #include <cstdio>
 #include <string>
 #include <cstdint>
+#include <unordered_map>
 
 #include "il2cpp-api.h"
 #include "recomp_ctx.h"
@@ -24,6 +26,7 @@ namespace recomp
     void f_2f03f64_orig(Ctx& c);
     void f_2f01c78_orig(Ctx& c);
     void f_24fe5e8_orig(Ctx& c);
+    void f_192cd30_orig(Ctx& c);
     bool MouseButtonsEnabled();  // mouse_keys.cpp
 
     // Set from the debug menu
@@ -113,6 +116,29 @@ namespace recomp
         }
         fprintf(stderr, "GoSRecomp: a video could not be played (%s)\n", text);
         f_24fe5e8_orig(c);
+    }
+
+    // ope_og.PlayAnimation(stateKey, duration): the animation the game last
+    // asked each hub/roster character for (see KeepHubCharacterAnimated in
+    // debug_menu.cpp). Main thread only.
+    static std::unordered_map<Il2CppObject*, int32_t> g_hubAnimation;
+
+    void HookOgPlayAnimation(Ctx& c)
+    {
+        if (auto* self = reinterpret_cast<Il2CppObject*>(c.x[0]))
+        {
+            if (g_hubAnimation.size() > 512)
+                g_hubAnimation.clear();
+            g_hubAnimation[self] = int32_t(uint32_t(c.x[1]));
+        }
+        f_192cd30_orig(c);
+    }
+
+    // -1 when the game never asked
+    int32_t LastHubAnimation(Il2CppObject* character)
+    {
+        auto it = g_hubAnimation.find(character);
+        return it == g_hubAnimation.end() ? -1 : it->second;
     }
 
     // The loaders of the hub/roster characters (ope_og.Director.Loader) and of

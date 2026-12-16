@@ -35,6 +35,7 @@ namespace recomp
     void ApplyDisplaySettings();  // display.cpp
     extern std::atomic<bool> g_invincible;        // battle_hooks.cpp
     extern std::atomic<int> g_damageDealtFactor;  // battle_hooks.cpp
+    int32_t LastHubAnimation(Il2CppObject* character);  // battle_hooks.cpp
 }
 
 namespace
@@ -712,6 +713,50 @@ namespace
         state = int(want);
     }
 
+    // T-pose in the hub and roster (#1, #25, #36, #41, #42, #50). The
+    // characters' controller (pcmn_og_anm) starts in a dummy state, _og_dmy,
+    // whose clip is the 1-second placeholder and which has no transitions:
+    // the game must move each character out of it with PlayAnimation. Every
+    // T-pose log shows that state (50add30c) with all 14 clips in place, so
+    // the clips were there but the request was lost, typically made while the
+    // character's Animator was not bound yet (it resets to the dummy state each
+    // time the character is shown again). A character left in the dummy state
+    // gets the animation the game last asked for again.
+    // gosr.ini [game] tpose_fix=0 turns this off.
+    constexpr uint32_t kHubDummyState = 0x50add30c;
+
+    bool TposeFixEnabled()
+    {
+        static const bool on = GetPrivateProfileIntW(L"game", L"tpose_fix", 1, g_iniPath.c_str()) != 0;
+        return on;
+    }
+
+    void KeepHubCharacterAnimated(Il2CppObject* character, bool stuck)
+    {
+        static std::unordered_map<Il2CppObject*, int> checks, retries;
+        if (!stuck || !TposeFixEnabled())
+        {
+            checks.erase(character);
+            return;
+        }
+        if (++checks[character] < 2 || retries[character] >= 20)  // stuck for two checks (~1 s)
+            return;
+        checks.erase(character);
+        if (checks.size() > 256 || retries.size() > 256)
+            checks.clear(), retries.clear();
+        int32_t key = recomp::LastHubAnimation(character);
+        if (key <= 0)
+        {
+            if (retries[character]++ == 0)
+                fprintf(stderr, "GoSRecomp: a hub character is in its placeholder pose and no animation was asked for\n");
+            return;
+        }
+        float fade = 0.0f;
+        Call(character, "PlayAnimation", &key, &fade);
+        if (retries[character]++ < 3)
+            fprintf(stderr, "GoSRecomp: a hub character was left in its placeholder pose, animation %d played again\n", key);
+    }
+
     std::vector<int32_t> g_macTables[3], g_pcTables[3];  // PS4, Xbox, Xbox Elite
     bool g_pcLayout = false;
 
@@ -983,13 +1028,24 @@ namespace
                     snprintf(buf, sizeof buf, ", %zu clips (%zu missing)", total, missing);
                     state += buf;
                 }
+                uint32_t stateHash = 0;
                 state += get([&] {
                     int32_t layer = 0;
                     auto* info = static_cast<int32_t*>(il2cpp_object_unbox(Call(animator, "GetCurrentAnimatorStateInfo", &layer)));
                     auto* f = reinterpret_cast<float*>(info);
+                    stateHash = uint32_t(info[2]);
                     snprintf(buf, sizeof buf, ", state %08x length %.2f speed %g", uint32_t(info[2]), double(f[4]), double(f[5]));
                     return std::string(buf);
                 });
+                try
+                {
+                    bool stuck = stateHash == kHubDummyState && ctrl && enabled && enabled(animator) &&
+                                 (!initialized || initialized(animator)) && Active(c);
+                    KeepHubCharacterAnimated(c, stuck);
+                }
+                catch (const Failure&)
+                {
+                }
                 // clips playing on the base layer (the placeholder counts as one)
                 using ClipCount = int32_t (*)(Il2CppObject*, int32_t, bool);
                 static auto clipCount = reinterpret_cast<ClipCount>(
