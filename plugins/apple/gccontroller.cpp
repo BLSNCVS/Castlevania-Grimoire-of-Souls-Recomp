@@ -2,14 +2,39 @@
 // the GameController framework reports them (SF Symbol names for the button
 // icons, short aliases for text). The family follows the connected pad:
 // PlayStation (Sony vendor id), Nintendo, otherwise Xbox layout.
+// gosr.ini [controller] icons=xbox, playstation or nintendo picks one instead.
 #include "common.h"
 
 namespace
 {
     enum class Family { Xbox, PlayStation, Nintendo };
 
+    // gosr.ini [controller] icons: empty or auto follows the connected pad
+    bool Configured(Family& family)
+    {
+        static int choice = [] {
+            wchar_t ini[MAX_PATH * 2], value[32] = {};
+            gosr::GamePath(ini, MAX_PATH * 2, L"gosr.ini");
+            GetPrivateProfileStringW(L"controller", L"icons", L"", value, 32, ini);
+            if (!lstrcmpiW(value, L"xbox"))
+                return int(Family::Xbox);
+            if (!lstrcmpiW(value, L"playstation") || !lstrcmpiW(value, L"ps") || !lstrcmpiW(value, L"ps4") || !lstrcmpiW(value, L"ps5"))
+                return int(Family::PlayStation);
+            if (!lstrcmpiW(value, L"nintendo") || !lstrcmpiW(value, L"switch"))
+                return int(Family::Nintendo);
+            return -1;
+        }();
+        if (choice < 0)
+            return false;
+        family = Family(choice);
+        return true;
+    }
+
     Family Detect()
     {
+        Family chosen;
+        if (Configured(chosen))
+            return chosen;
         UINT count = 0;
         if (GetRawInputDeviceList(nullptr, &count, sizeof(RAWINPUTDEVICELIST)) != 0 || count == 0 || count > 256)
             return Family::Xbox;

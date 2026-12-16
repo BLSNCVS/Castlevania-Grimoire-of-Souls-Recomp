@@ -4,11 +4,15 @@
 //   gsJoystick.NewInputDevices()       the per-frame input pass
 //   outMenuGameSettingControlJoyStickInputCheck.GetInputSystemKeyDown(TRIGGER)
 //                                      new binding detection, Input System part
+//   CustomStandaloneInputModule.SetInputAssignByInputSystem(string, string)
+//                                      picks the pad type (button table) from its names
 //
 // gosr.ini:
 //   [controller]
 //   dpad_move=1   ; the d-pad moves the character too (default; 0 turns it off)
 //   standard=1    ; pads other than PlayStation/Xbox read by their standard controls
+//   type=         ; xbox, ps4 or ps5 forces the button table (empty: detected)
+#include <cctype>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -26,6 +30,7 @@ namespace recomp
     void f_200fbe0_orig(Ctx& c);
     void f_200f60c_orig(Ctx& c);
     void f_1ecc8f0_orig(Ctx& c);
+    void f_2255adc_orig(Ctx& c);
 }
 
 namespace
@@ -101,16 +106,62 @@ namespace
         return obj;
     }
 
+    std::wstring IniPath()
+    {
+        wchar_t path[MAX_PATH * 4];
+        DWORD len = GetModuleFileNameW(nullptr, path, DWORD(std::size(path)));
+        std::wstring ini(path, len);
+        return ini.substr(0, ini.find_last_of(L"\\/") + 1) + L"gosr.ini";
+    }
+
     bool DpadMoves()
     {
-        static const bool on = [] {
-            wchar_t path[MAX_PATH * 4];
-            DWORD len = GetModuleFileNameW(nullptr, path, DWORD(std::size(path)));
-            std::wstring ini(path, len);
-            ini = ini.substr(0, ini.find_last_of(L"\\/") + 1) + L"gosr.ini";
-            return GetPrivateProfileIntW(L"controller", L"dpad_move", 1, ini.c_str()) != 0;
-        }();
+        static const bool on = GetPrivateProfileIntW(L"controller", L"dpad_move", 1, IniPath().c_str()) != 0;
         return on;
+    }
+
+    // ------------------------------------------------- pad type
+    // The game tells pads apart by name: "Xbox", "XBOX" or "Microsoft" get the
+    // Xbox table, "Wireless", "DualShock" or "DualSense" the PlayStation one,
+    // anything else the MFi one. Windows names an Xbox pad on Bluetooth
+    // "Bluetooth XINPUT compatible input device", so it got the MFi table: LB
+    // confirmed, the stick did nothing in game (#51). An XInput pad is an Xbox
+    // pad. [controller] type=xbox, ps4 or ps5 forces the table for any pad.
+    const char* ForcedPadName()
+    {
+        static const char* name = [] {
+            wchar_t value[16] = {};
+            GetPrivateProfileStringW(L"controller", L"type", L"", value, 16, IniPath().c_str());
+            if (!_wcsicmp(value, L"xbox"))
+                return "Xbox Controller";
+            if (!_wcsicmp(value, L"ps4") || !_wcsicmp(value, L"playstation") || !_wcsicmp(value, L"dualshock"))
+                return "DualShock 4";
+            if (!_wcsicmp(value, L"ps5") || !_wcsicmp(value, L"dualsense"))
+                return "DualSense";
+            return static_cast<const char*>(nullptr);
+        }();
+        return name;
+    }
+
+    std::string Narrow(Il2CppString* s)
+    {
+        std::string out;
+        if (s)
+            for (int32_t i = 0; i < il2cpp_string_length(s); i++)
+            {
+                Il2CppChar ch = il2cpp_string_chars(s)[i];
+                out += ch < 128 ? char(ch) : '?';
+            }
+        return out;
+    }
+
+    bool Contains(std::string text, std::string part)  // any case
+    {
+        for (char& ch : text)
+            ch = char(tolower(uint8_t(ch)));
+        for (char& ch : part)
+            ch = char(tolower(uint8_t(ch)));
+        return text.find(part) != std::string::npos;
     }
 
     // ------------------------------------------------- other gamepads
@@ -199,6 +250,14 @@ namespace
             if (!strncmp(n, "DualShock", 9) || !strncmp(n, "DualSense", 9) || !strcmp(n, "XInputController"))
                 return true;
         }
+        return false;
+    }
+
+    bool IsXInputDevice(Il2CppObject* device)
+    {
+        for (Il2CppClass* k = device ? il2cpp_object_get_class(device) : nullptr; k; k = il2cpp_class_get_parent(k))
+            if (!strncmp(il2cpp_class_get_name(k), "XInputController", 16))
+                return true;
         return false;
     }
 
@@ -320,5 +379,50 @@ namespace recomp
         bool& was = before[trigger - NEW_RIGHT_TRIGGER];
         c.x[0] = pressed && !was;
         was = pressed;
+    }
+
+    // CustomStandaloneInputModule.SetInputAssignByInputSystem(name, inputSystemName)
+    void HookSetInputAssign(Ctx& c)
+    {
+        auto* name = reinterpret_cast<Il2CppString*>(c.x[1]);
+        auto* other = reinterpret_cast<Il2CppString*>(c.x[2]);
+        std::string a = Narrow(name), b = Narrow(other);
+        const char* replace = ForcedPadName();
+        if (!replace && name)
+        {
+            // the game's own (case-sensitive) tests: Xbox on either name,
+            // PlayStation on the first, MFi (an Apple pad) for anything else
+            bool xbox = false, playstation = false;
+            for (const char* part : { "Xbox", "XBOX", "Microsoft" })
+                xbox = xbox || a.find(part) != std::string::npos || b.find(part) != std::string::npos;
+            for (const char* part : { "Wireless", "DualShock", "DualSense" })
+                playstation = playstation || a.find(part) != std::string::npos;
+            // There are no MFi pads on Windows: an XInput pad is an Xbox one, and
+            // a PlayStation pad the Input System recognizes gets its own table.
+            if (!xbox && !playstation)
+            {
+                void* joystick = Joystick();
+                Il2CppObject* device = joystick ? Field<Il2CppObject*>(joystick, kDevice) : nullptr;
+                const char* deviceClass = device ? il2cpp_class_get_name(il2cpp_object_get_class(device)) : "";
+                if (Contains(a, "xinput") || Contains(b, "xinput") || IsXInputDevice(device))
+                    replace = "Xbox Controller";
+                else if (!strncmp(deviceClass, "DualSense", 9))
+                    replace = "DualSense";
+                else if (!strncmp(deviceClass, "DualShock", 9))
+                    replace = "DualShock 4";
+            }
+        }
+        if (replace)
+        {
+            static std::string logged;
+            if (logged != a + "|" + b)
+            {
+                logged = a + "|" + b;
+                fprintf(stderr, "controller: \"%s\" / \"%s\" uses the button table of \"%s\"\n", a.c_str(), b.c_str(), replace);
+            }
+            c.x[1] = reinterpret_cast<uint64_t>(il2cpp_string_new(replace));
+            c.x[2] = 0;
+        }
+        f_2255adc_orig(c);
     }
 }
