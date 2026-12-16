@@ -36,6 +36,7 @@ namespace recomp
     extern std::atomic<bool> g_invincible;        // battle_hooks.cpp
     extern std::atomic<int> g_damageDealtFactor;  // battle_hooks.cpp
     int32_t LastHubAnimation(Il2CppObject* character);  // battle_hooks.cpp
+    void TickSkippedVideo();                            // battle_hooks.cpp
 }
 
 namespace
@@ -1361,6 +1362,7 @@ namespace
         RegisterXInputLayout();
         ApplyControllerLayout();
         LogControllerInput();
+        recomp::TickSkippedVideo();
         static int stateFrame = 0;
         if (stateFrame++ % 30 == 0)
         {

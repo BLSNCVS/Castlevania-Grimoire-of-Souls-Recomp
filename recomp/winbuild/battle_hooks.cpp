@@ -5,15 +5,19 @@
 //   ope_en_status.Damage(int, int, int)  damage an enemy takes
 //   uiUtility.GetKeyboardInputText(KEYBOARD_TRIGGER)  key names in the options
 //   SPFXCameraSimple/SPFXCameraCommandBuffer.UpdateVRev()  effects' vertical reverse
-//   gsVideoPlayer.ErrorProc(VideoPlayer, string)  logs videos Windows can't decode
+//   gsVideoPlayer.ErrorProc(VideoPlayer, string)  videos Windows can't decode: skipped
 //   ope_og.Director.Loader / outMuseumModel.Enemy.Director .Finalize()  keep models' bundles
 //   ope_og.PlayAnimation(int, float)     the hub/roster animation each character was asked for
 #include <atomic>
 #include <cstdlib>
 #include <cstdio>
+#include <iterator>
 #include <string>
 #include <cstdint>
 #include <unordered_map>
+
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
 
 #include "il2cpp-api.h"
 #include "recomp_ctx.h"
@@ -103,7 +107,36 @@ namespace recomp
     }
 
     // A movie Windows' decoder can't play (hardware decoding broken in the
-    // driver, some Wine/Proton builds): logged, then the game's own handling.
+    // driver, some Wine/Proton builds). The game would show "An error
+    // happened when reading the video" and wait for a Close that never brings
+    // it back, or stay on a black screen after the Konami logo (#15, #47): the
+    // movie is skipped instead, so the game goes on.
+    // gosr.ini [video] on_error=dialog keeps the game's own handling.
+    static bool SkipBrokenVideos()
+    {
+        static const bool skip = [] {
+            wchar_t path[MAX_PATH * 4], value[16] = {};
+            DWORD len = GetModuleFileNameW(nullptr, path, DWORD(std::size(path)));
+            std::wstring ini(path, len);
+            ini = ini.substr(0, ini.find_last_of(L"\\/") + 1) + L"gosr.ini";
+            GetPrivateProfileStringW(L"video", L"on_error", L"skip", value, 16, ini.c_str());
+            return _wcsicmp(value, L"dialog") != 0;
+        }();
+        return skip;
+    }
+
+    // gsVideoPlayer is a singleton that lives as long as the game
+    static Il2CppObject* g_skippedVideo;   // the gsVideoPlayer
+    static Il2CppObject* g_skippedPlayer;  // its VideoPlayer
+    static int g_skippedFrames;
+
+    // Closed: Close() drops m_startCoroutine (0xa8); Routine_Close sets isClosing (0x39)
+    static bool SkippedVideoClosed(Il2CppObject* video)
+    {
+        auto* b = reinterpret_cast<uint8_t*>(video);
+        return b[0x39] || !*reinterpret_cast<void**>(b + 0xa8);
+    }
+
     void HookVideoError(Ctx& c)
     {
         const char* text = "?";
@@ -114,8 +147,52 @@ namespace recomp
                 message += char(il2cpp_string_chars(msg)[i] < 128 ? il2cpp_string_chars(msg)[i] : '?');
             text = message.c_str();
         }
-        fprintf(stderr, "GoSRecomp: a video could not be played (%s)\n", text);
-        f_24fe5e8_orig(c);
+        auto* self = reinterpret_cast<Il2CppObject*>(c.x[0]);
+        if (!SkipBrokenVideos() || !self || !c.x[1])
+        {
+            fprintf(stderr, "GoSRecomp: a video could not be played (%s)\n", text);
+            return f_24fe5e8_orig(c);
+        }
+        fprintf(stderr, "GoSRecomp: a video could not be played (%s), skipped\n", text);
+        // The movie goes on as one that played and ended. Callers like the
+        // splash (konamiLogoMain) wait for isGetVideoClip (0xa1, set once the
+        // clip is loaded, never for a broken one), then for the player to play,
+        // then call Close, which waits for it to stop: the player reports
+        // playing until Close (SkippedVideoPlaying). Movies nobody closes are
+        // closed by TickSkippedVideo.
+        reinterpret_cast<uint8_t*>(self)[0xa1] = 1;
+        g_skippedVideo = self;
+        g_skippedPlayer = reinterpret_cast<Il2CppObject*>(c.x[1]);
+        g_skippedFrames = 0;
+    }
+
+    // VideoPlayer.isPlaying for the skipped movie's player (video.cpp)
+    bool SkippedVideoPlaying(Il2CppObject* player)
+    {
+        return g_skippedVideo && player == g_skippedPlayer && !SkippedVideoClosed(g_skippedVideo);
+    }
+
+    // Main thread, every frame (debug_menu.cpp RunPending)
+    void TickSkippedVideo()
+    {
+        Il2CppObject* self = g_skippedVideo;
+        if (!self)
+            return;
+        if (SkippedVideoClosed(self))
+        {
+            g_skippedVideo = g_skippedPlayer = nullptr;
+            return;
+        }
+        if (++g_skippedFrames < 30)
+            return;
+        g_skippedVideo = g_skippedPlayer = nullptr;
+        if (const MethodInfo* close = il2cpp_class_get_method_from_name(il2cpp_object_get_class(self), "Close", 0))
+        {
+            Il2CppException* exc = nullptr;
+            il2cpp_runtime_invoke(close, self, nullptr, &exc);
+            if (exc)
+                fprintf(stderr, "GoSRecomp: closing the video failed\n");
+        }
     }
 
     // ope_og.PlayAnimation(stateKey, duration): the animation the game last

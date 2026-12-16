@@ -42,6 +42,7 @@ namespace recomp
     void RegisterIcallSignature(const char* icall, void* target);  // icall_marshal.cpp
     void* WrapInputIcall(const char* name, void* original);         // mouse_keys.cpp
     void* WrapDisplayIcall(const char* name, void* original);       // display.cpp
+    void* WrapVideoIcall(const char* name, void* original);         // video.cpp
     extern void (*g_sampleStateHook)();                            // crash_report.cpp
 }
 
@@ -78,6 +79,7 @@ namespace
         {
             p = reinterpret_cast<Il2CppMethodPointer>(recomp::WrapInputIcall(name, reinterpret_cast<void*>(p)));
             p = reinterpret_cast<Il2CppMethodPointer>(recomp::WrapDisplayIcall(name, reinterpret_cast<void*>(p)));
+            p = reinterpret_cast<Il2CppMethodPointer>(recomp::WrapVideoIcall(name, reinterpret_cast<void*>(p)));
             recomp::RegisterIcallSignature(name, reinterpret_cast<void*>(p));
             return p;
         }
