@@ -403,6 +403,24 @@ namespace
         return "Exchange points: " + std::to_string(points) + ", soul points: " + std::to_string(souls);
     }
 
+    // Boss Rush, Arena and the four seasonal event coins (gdUserItem.CmnItem
+    // 1-6) are common items, ids as in gdUserItem.CmnItemCheck. They're added
+    // like the game's rewards, which also creates the ones the save doesn't
+    // hold yet (AddMyCoinCommon only adds to those it holds).
+    std::string AddEventCoins()
+    {
+        static const int kCoinItems[] = { 40001, 40101, 40301, 40401, 40501, 40601 };
+        Il2CppObject* save = SaveData();
+        for (int id : kCoinItems)
+            AddContents(save, kCommonItem, id, g_amount);
+        Commit(save);
+        Il2CppClass* k = GameClass("mvUiGameInfoUtility");
+        std::string counts;
+        for (int type = 1; type <= 6; type++)
+            counts += (counts.empty() ? "" : ", ") + std::to_string(Int(CallStatic(k, "GetMyCoinCommon", &type)));
+        return "Boss Rush, Arena, event 1-4 coins: " + counts;
+    }
+
     std::string AllItems()
     {
         GiveAll("MaterialItem", kMaterial, nullptr, 9999, "Materials");
@@ -1430,6 +1448,7 @@ namespace
             { nullptr, L"Max gold", MaxGold },
             { nullptr, L"Max gems", MaxGems },
             { nullptr, L"Max exchange points", MaxExchangePoints },
+            { nullptr, L"Add event coins", AddEventCoins },
             { nullptr, L"All items x9999", AllItems },
             { nullptr, L"All soul fragments", [] { return GiveAll("Fragment", kFragment, nullptr, 9999, "Fragments"); } },
             { L"Unlocks", L"All characters", [] { return GiveAll("Character", kCharacter, "IsExistCharacter", 1, "Characters"); } },
@@ -1648,8 +1667,8 @@ namespace
             L"They skip the game's progression and can spoil the intended experience.",
             WS_CHILD | WS_VISIBLE | SS_LEFT, kGap, noteY, clientW - 2 * kGap, 2 * kHeaderH - 4, g_window, nullptr, inst, nullptr);
         SendMessageW(note, WM_SETFONT, reinterpret_cast<WPARAM>(g_font), TRUE);
-        HWND amountLabel = CreateWindowExW(0, L"STATIC", L"Amount for Add gold / Add gems:", WS_CHILD | WS_VISIBLE | SS_LEFT,
-                                           kGap, amountY + 7, kButtonW + kGap + 40, kButtonH - 7, g_window, nullptr, inst, nullptr);
+        HWND amountLabel = CreateWindowExW(0, L"STATIC", L"Amount for Add gold / gems / event coins:", WS_CHILD | WS_VISIBLE | SS_LEFT,
+                                           kGap, amountY + 7, 2 * kButtonW + kGap, kButtonH - 7, g_window, nullptr, inst, nullptr);
         SendMessageW(amountLabel, WM_SETFONT, reinterpret_cast<WPARAM>(g_font), TRUE);
         g_amountEdit = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"100000", WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_NUMBER | ES_AUTOHSCROLL,
                                        kGap + (kColumns - 1) * (kButtonW + kGap), amountY + 3, kButtonW, kButtonH - 6, g_window, nullptr, inst, nullptr);
