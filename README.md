@@ -20,7 +20,7 @@ Same idea as [Unleashed Recompiled](https://github.com/hedge-dev/UnleashedRecomp
 - Frame rate cap, V-Sync, fullscreen / borderless / windowed and resolution in
   `gosr.ini`
 - Every language the game shipped with
-- A debug menu on F8: gold, gems, every item by name, unlock everything, open
+- A debug menu on F8: gold, gems, event coins, every item by name, unlock everything, open
   every quest and banner, skip the tutorial, invincibility, damage multiplier.
   It asks before the first use, because it changes your save for good and skips
   the game's progression
@@ -47,10 +47,12 @@ there. Leave a value empty to keep the game's own behavior.
 
 | Section | What |
 |---|---|
-| `[game]` | `language` for the very first start (empty follows your Windows language); after that, the game's options decide |
+| `[game]` | `language` for the very first start (empty follows your Windows language); after that, the game's options decide. `tpose_fix=0` turns off the T-pose fix |
 | `[display]` | `fps` (0 = no cap), `vsync` (empty: only where it gives 60 fps), `mode` (fullscreen, borderless, windowed), `width`, `height` |
-| `[controller]` | `layout=pc` (default), or `mac` for the tables the macOS build used. `dpad_move=0` stops the d-pad from moving your character. `xinput=0` if an Xbox controller misbehaves. `standard`: other controllers read by their standard buttons (1, default), for every controller (2) or off (0) |
-| `[effects]` | `flip_fix=1`: experimental fix for effects drawn upside down in some screens (off by default) |
+| `[controller]` | `layout=pc` (default), or `mac` for the tables the macOS build used. `dpad_move=0` stops the d-pad from moving your character. `xinput=0` if an Xbox controller misbehaves. `standard`: other controllers read by their standard buttons (1, default), for every controller (2) or off (0). `type=xbox`, `ps4` or `ps5` forces the button table. `icons=xbox`, `playstation` or `nintendo` picks the button icons |
+| `[effects]` | `flip_fix=1`: experimental fix for effects drawn upside down in some screens (off by default). `cull=1` brings back the original culling, which hid many effects. `depth_fix=0` turns off the fix for flames drawn behind their torches |
+| `[video]` | `on_error=dialog` shows the game's message for a movie Windows can't play instead of skipping it |
+| `[audio]` | `movie_volume`: movies follow the music volume, scaled by this percentage (100 by default) |
 | `[mouse]` | `buttons=0` turns off mouse buttons in the keyboard options |
 | `[debug]` | `menu=0` turns off the debug menu, `hotkey` changes F8 |
 
@@ -72,13 +74,25 @@ effects. Things I know about:
 
 - **Setup.bat says "not a GoSRecomp release"**: you downloaded "Source code". Download `GoSRecomp-x.y.z.zip` from the Releases page.
 - **Setup.bat says the files are not the expected ones**: the `.dmg` must be the macOS app, version 1.4.2, unmodified.
-- **Characters T-pose in the hub or roster**: fixed in 1.0.9. If you still see it, send a crash report.
+- **Characters T-pose in the hub or roster**: 1.2.0 gives them their animation back when the game's request gets lost. If you still see it, send a crash report.
 - **Pink screen in Chapter IX, levels 2-2 to 2-5**: fixed in 1.1.0. Extract the new release and run `Setup.bat` again, the fix is in the converted data.
 - **Attacks don't hit, enemy attacks are invisible, Maria walks oddly**: the game must run at 60 fps. 1.0.8 does that by default; if you changed `fps` or `vsync`, set `fps=60` and `vsync=0`.
-- **"An error happened when reading the video"**: Windows can't decode the game's videos. Update your graphics driver; on Linux use GE-Proton.
+- **Black screen or "An error happened when reading the video" after the Konami logo**: since 1.2.0 a movie that can't be played is skipped, and a `#` in the game folder's path no longer stops the game from loading. If movies never play, update your graphics driver; on Linux use GE-Proton.
+- **Effects missing (water, fog, coins, flames, enemy attacks)**: fixed in 1.2.0. If you added `set "GOSR_SPFX_NOCULL=1"` to `Play.bat`, you can remove it. Start the game with `Play.bat`, not `GoS.exe` directly.
 - **The language in `gosr.ini` does nothing**: it only applies on the very first start. Change it in the game's options.
-- **Controller buttons or sticks are wrong**: PlayStation and Xbox controllers, press Default once in the game's controller options. Other controllers (8BitDo, Switch Pro, ...): use their X-input (Xbox) or Switch mode; if buttons are still wrong, set `standard=2` under `[controller]` in `gosr.ini`. An Xbox controller that misbehaves: `xinput=0`.
+- **Controller buttons or sticks are wrong**: PlayStation and Xbox controllers, press Default once in the game's controller options. Other controllers (8BitDo, Switch Pro, ...): use their X-input (Xbox) or Switch mode; if buttons are still wrong, set `standard=2` under `[controller]` in `gosr.ini`. An Xbox controller that misbehaves: `xinput=0`. Any controller that gets the wrong buttons, or whose stick does nothing in game: `type=xbox` (or `ps4`, `ps5`). A cursor that moves by itself: another device (a wheel, a virtual pad) is interfering, set `standard=2`.
 - **The d-pad moves your character** and you don't want it: `dpad_move=0`.
+
+### Linux and Steam Deck
+
+There's no native Linux build, but the Windows release runs under Proton:
+
+1. Run the setup through Wine once: `wine cmd /c Setup.bat` in the release
+   folder, then paste the `.dmg`'s path when it asks, the way Wine sees it
+   (`Z:\home\you\game.dmg`).
+2. Add `GoS.exe` to Steam as a non-Steam game, force a Proton version in its
+   compatibility settings (GE-Proton plays the game's movies; some other
+   builds can't), and set the launch options to `-force-d3d11`.
 
 Found a bug? Start the game with `Play with crash log.bat`. When it closes it
 makes a `crash_report.zip` with the logs, a copy of your save and settings, and

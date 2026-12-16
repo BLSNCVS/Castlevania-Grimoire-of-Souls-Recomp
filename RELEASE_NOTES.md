@@ -1,3 +1,42 @@
+# GoSRecomp 1.2.0
+
+- **Missing effects are back** (#20, #26, #28, #29, #44, #48): water and
+  other liquids, fog, coins, souls, torch and candle flames, chest shine,
+  slide dust, enemy and Legion attacks. The effects were culled the way the
+  original OpenGL renderer culls them, but the Direct3D side sees their
+  triangles wound the other way round: they're now drawn from both sides
+  (what `set "GOSR_SPFX_NOCULL=1"` in `Play.bat` did; that line can go).
+- **Flames stay in front of their torches and pillars** (#48): the effects'
+  depth offset was written for OpenGL's depth range and pushed them behind
+  under Direct3D's reversed depth.
+- **T-pose in the hub and roster** (#1, #25, #36, #41, #42, #50): the logs
+  showed every T-posing character stuck in its controller's placeholder
+  state with all its animations loaded: the game's request to play them had
+  been lost. A character left there now gets the animation the game asked
+  for again. `tpose_fix=0` under `[game]` turns it off.
+- **Xbox controllers on Bluetooth** (#51): Windows names them "Bluetooth
+  XINPUT compatible input device", so the game took them for an Apple pad
+  and used the wrong buttons (LB confirmed, the stick did nothing). XInput
+  pads now get the Xbox buttons. `type=xbox`, `ps4` or `ps5` under
+  `[controller]` forces the button table for any controller.
+- **Button icons** (#7, #24, #46): Xbox and PlayStation icons instead of
+  "Button8" (thanks to Blind77a, #39), and `icons=xbox`, `playstation` or
+  `nintendo` under `[controller]` picks them.
+- **Black screen after the Konami logo** (#43, #47): a `#` in the game
+  folder's path cut the paths of the game's data there, so the title never
+  loaded. Folders with `#` now work; `%` and accented letters were tested too.
+- **Movies** (#15, #47): a movie that can't be played (a GPU or Proton
+  decoder that fails) is skipped instead of leaving a dead "An error happened
+  when reading the video" window or a black screen.
+- **Movie volume** (#16): movies follow the game's music volume, and
+  `movie_volume` under `[audio]` scales them further.
+- **Debug menu**: "Add event coins" gives the seasonal event, Boss Rush and
+  Arena coins (#32).
+- Builds natively on Windows; BUILDING.md covers every step (#45).
+
+Update: extract into a new folder and run `Setup.bat` again, your save is kept.
+Download `GoSRecomp-1.2.0.zip` below (not "Source code").
+
 # GoSRecomp 1.1.0
 
 - **Pink screen in Chapter IX (levels 2-2 to 2-5) fixed** (#33, #37). The
