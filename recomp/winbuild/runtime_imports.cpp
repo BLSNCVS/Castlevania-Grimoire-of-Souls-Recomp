@@ -597,6 +597,20 @@ namespace recomp
         }
     };
 
+    // __try can't share a function with objects that need unwinding (newer clang-cl)
+    bool WalkObjectGuarded(HeapWalk& w, uint64_t o)
+    {
+        __try
+        {
+            w.Object(o);
+            return true;
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER)
+        {
+            return false;
+        }
+    }
+
     void CheckStatics()
     {
         HeapWalk w;
@@ -621,14 +635,8 @@ namespace recomp
             w.pending.pop_back();
             w.current = o;
             visited++;
-            __try
-            {
-                w.Object(o);
-            }
-            __except (EXCEPTION_EXECUTE_HANDLER)
-            {
+            if (!WalkObjectGuarded(w, o))
                 fprintf(stderr, "statics: fault walking object %p\n", reinterpret_cast<void*>(o));
-            }
         }
         static int runs = 0;
         if (runs++ < 3 || w.bad)
