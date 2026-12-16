@@ -34,8 +34,36 @@
   Arena coins (#32).
 - Builds natively on Windows; BUILDING.md covers every step (#45).
 
+Checked again on this version:
+
+- **RP and XP icons in the Difficulty window** (#6) show properly; they were
+  fixed along with the button icons (#39).
+- **Maria's walk** (#10) plays at 60 fps, the default since 1.0.8. If you
+  changed `fps` in `gosr.ini`, set it back to 60.
+- **Attacks that only deal 1 damage in Chapter IV** (#34): that's the game's
+  own damage rule, not a bug. Damage is your attack minus the enemy's
+  defense, 1 at the least, and Chapter IV's enemies have much more defense.
+  With a character well under the recommended power (shown in red before a
+  quest), every hit does 1. Same quest, same enemies: a character above the
+  recommended power deals hundreds.
+
 Update: extract into a new folder and run `Setup.bat` again, your save is kept.
 Download `GoSRecomp-1.2.0.zip` below (not "Source code").
+
+## A last word
+
+I've been working for a while to address the issues people reported, so
+thanks for those reports. I know most of the people interested in playing
+this have probably done so already, but since this is probably the last
+update I'll make, I wanted to leave it in a good state.
+
+I'll say again that some of these things were pretty hard to fix, and I'm
+still very unsure about some of them: most of these problems never happened
+on my end. So while I hope this fixes some of them, some of you can probably
+still expect problems, and I'm sorry for that.
+
+Anyway, happy 40th anniversary to Castlevania, and happy end-of-year holidays
+to everyone. Take care of your loved ones and of yourself.
 
 # GoSRecomp 1.1.0
 

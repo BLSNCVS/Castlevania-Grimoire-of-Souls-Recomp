@@ -77,6 +77,7 @@ effects. Things I know about:
 - **Characters T-pose in the hub or roster**: 1.2.0 gives them their animation back when the game's request gets lost. If you still see it, send a crash report.
 - **Pink screen in Chapter IX, levels 2-2 to 2-5**: fixed in 1.1.0. Extract the new release and run `Setup.bat` again, the fix is in the converted data.
 - **Attacks don't hit, enemy attacks are invisible, Maria walks oddly**: the game must run at 60 fps. 1.0.8 does that by default; if you changed `fps` or `vsync`, set `fps=60` and `vsync=0`.
+- **Every attack does 1 damage** (Chapter IV and later): that's the game's own rule for a character far under the quest's recommended power, shown in red before the quest. Upgrade or pick a stronger character.
 - **Black screen or "An error happened when reading the video" after the Konami logo**: since 1.2.0 a movie that can't be played is skipped, and a `#` in the game folder's path no longer stops the game from loading. If movies never play, update your graphics driver; on Linux use GE-Proton.
 - **Effects missing (water, fog, coins, flames, enemy attacks)**: fixed in 1.2.0. If you added `set "GOSR_SPFX_NOCULL=1"` to `Play.bat`, you can remove it. Start the game with `Play.bat`, not `GoS.exe` directly.
 - **The language in `gosr.ini` does nothing**: it only applies on the very first start. Change it in the game's options.
