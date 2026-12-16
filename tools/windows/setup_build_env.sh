@@ -58,15 +58,17 @@ junction "$S/sdk/lib/ucrt/x86_64" "$SDK_DIR/Lib/$SDK_VER/ucrt/x64"
 cp "$ROOT/recomp/winbuild/unistd.h" "$ENV_DIR/case_aliases/"
 
 # The build scripts pass MSYS paths (/e/dir/...), alone or after an option
-# (/I/e/..., /Fo/e/..., /libpath:/e/...): converted to e:/... for the native tools.
+# (/I/e/..., /Fo/e/..., /libpath:/e/...): converted to e:/... for the native tools,
+# through a response file: the GameAssembly link line is longer than Windows allows.
 for tool in clang-cl lld-link; do
     cat > "$ENV_DIR/bin/$tool-18" <<EOF
 #!/usr/bin/env bash
-args=()
+rsp="\$(mktemp /tmp/$tool.XXXXXX.rsp)"
 for a in "\$@"; do
-    args+=("\$(printf '%s' "\$a" | sed -E 's#^(/[A-Za-z]+:?|-[A-Za-z]+[:=]?)?/([a-zA-Z])/#\\1\\2:/#')")
-done
-MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL="*" exec "$LLVM_DIR/bin/$tool.exe" "\${args[@]}"
+    printf '"%s"\n' "\$(printf '%s' "\$a" | sed -E 's#^(/[A-Za-z]+:?|-[A-Za-z]+[:=]?)?/([a-zA-Z])/#\\1\\2:/#')"
+done > "\$rsp"
+MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL="*" "$LLVM_DIR/bin/$tool.exe" "@\$(cygpath -m "\$rsp")"
+r=\$?; rm -f "\$rsp"; exit \$r
 EOF
 done
 cat > "$ENV_DIR/bin/llvm-lipo-18" <<EOF
