@@ -64,6 +64,16 @@ namespace spfx::gl
         bool g_flipCameraY = false;  // while a camera is drawn with its projection flipped (BeginCameraDraw)
         bool g_unavailable = false;
 
+        // gosr.ini [effects] <name>, next to GoS.exe
+        int EffectsSetting(const wchar_t* name, int fallback)
+        {
+            wchar_t path[MAX_PATH * 4];
+            DWORD len = GetModuleFileNameW(nullptr, path, MAX_PATH * 4);
+            std::wstring ini(path, len);
+            ini = ini.substr(0, ini.find_last_of(L"\\/") + 1) + L"gosr.ini";
+            return int(GetPrivateProfileIntW(L"effects", name, fallback, ini.c_str()));
+        }
+
         bool EnsureDevice()
         {
             if (g_device)
@@ -859,9 +869,16 @@ namespace spfx::gl
             }
             {
                 // Effects are drawn into Unity's targets with the matrices the game gives
-                // (D3D conventions): winding as GL sees it can be flipped, so culling
-                // follows GL unless GOSR_SPFX_NOCULL is set.
-                static const bool noCull = GetEnvironmentVariableW(L"GOSR_SPFX_NOCULL", nullptr, 0) != 0;
+                // (D3D conventions), so the winding GL culling expects is not the one
+                // that reaches the rasterizer: effects mirrored with a character, drawn
+                // through a flipped projection or as billboards came out "back facing"
+                // and vanished (water, fog, coins, flames, enemy and Legion attacks:
+                // #20, #26, #28, #29, #44, #48). Their quads are made to be seen from
+                // the front anyway, so nothing is culled.
+                // gosr.ini [effects] cull=1 follows GL's culling as before
+                // (GOSR_SPFX_NOCULL still turns it off).
+                static const bool noCull = GetEnvironmentVariableW(L"GOSR_SPFX_NOCULL", nullptr, 0) != 0 ||
+                                           EffectsSetting(L"cull", 0) == 0;
                 D3D11_CULL_MODE cull = D3D11_CULL_NONE;
                 if (s.cull && !noCull)
                     cull = s.cullFace == 0x0404 ? D3D11_CULL_FRONT : s.cullFace == 0x0405 ? D3D11_CULL_BACK : D3D11_CULL_NONE;
@@ -955,6 +972,26 @@ namespace spfx::gl
         int32_t loc = 0;
         for (auto it = std::sregex_iterator(p.vertexSource.begin(), p.vertexSource.end(), attr); it != std::sregex_iterator(); ++it)
             p.attribs[(*it)[1]] = loc++;
+        // The effects' depth offset (PolygonOffset, toward the camera so a flame
+        // stays in front of the torch it sits on) is written for GL: depth -1..1,
+        // smaller is closer. Here it runs on Direct3D, depth 0..1, and Unity's
+        // cameras use reversed depth (larger is closer, tested GREATER/GEQUAL),
+        // where subtracting pushed flames behind their pillars and candles behind
+        // their holders (#29, #48). The offset is halved for the 0..1 range and
+        // its sign follows the depth test of each draw (gosr_DepthSign, Draw).
+        // gosr.ini [effects] depth_fix=0 keeps the GL offset.
+        static const bool depthFix = EffectsSetting(L"depth_fix", 1) != 0;
+        if (depthFix)
+        {
+            const std::string from = "WorldViewProjectionPosition.z-=Bias*2.0;";
+            size_t at = p.vertexSource.find(from);
+            size_t mainAt = p.vertexSource.find("void main");
+            if (at != std::string::npos && mainAt != std::string::npos && mainAt < at)
+            {
+                p.vertexSource.replace(at, from.size(), "WorldViewProjectionPosition.z-=Bias*gosr_DepthSign.x;");
+                p.vertexSource.insert(mainAt, "uniform vec4 gosr_DepthSign;\n");
+            }
+        }
         p.uniforms.clear();
         p.uniformIndex.clear();
         p.locationElement.clear();
@@ -1244,6 +1281,13 @@ namespace spfx::gl
         GpuProgram* g = Prepare(s.currentProgram, p);
         if (!g)
             return;
+
+        // depth offset direction (LinkProgramImpl): toward larger depth under GREATER/GEQUAL
+        if (auto sign = p.uniformIndex.find("gosr_DepthSign"); sign != p.uniformIndex.end())
+        {
+            const bool reversed = s.depthFunc == 0x0204 || s.depthFunc == 0x0206;  // GL_GREATER, GL_GEQUAL
+            p.uniforms[p.locationUniform[size_t(sign->second)]].values[0] = reversed ? -1.0f : 1.0f;
+        }
 
         // constant buffers and textures
         ID3D11ShaderResourceView* vsSrv[16] = {}, * psSrv[16] = {};
