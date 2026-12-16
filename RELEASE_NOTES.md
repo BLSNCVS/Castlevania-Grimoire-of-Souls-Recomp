@@ -1,69 +1,34 @@
 # GoSRecomp 1.2.0
 
-- **Missing effects are back** (#20, #26, #28, #29, #44, #48): water and
-  other liquids, fog, coins, souls, torch and candle flames, chest shine,
-  slide dust, enemy and Legion attacks. The effects were culled the way the
-  original OpenGL renderer culls them, but the Direct3D side sees their
-  triangles wound the other way round: they're now drawn from both sides
-  (what `set "GOSR_SPFX_NOCULL=1"` in `Play.bat` did; that line can go).
-- **Flames stay in front of their torches and pillars** (#48): the effects'
-  depth offset was written for OpenGL's depth range and pushed them behind
-  under Direct3D's reversed depth.
-- **T-pose in the hub and roster** (#1, #25, #36, #41, #42, #50): the logs
-  showed every T-posing character stuck in its controller's placeholder
-  state with all its animations loaded: the game's request to play them had
-  been lost. A character left there now gets the animation the game asked
-  for again. `tpose_fix=0` under `[game]` turns it off.
-- **Xbox controllers on Bluetooth** (#51): Windows names them "Bluetooth
-  XINPUT compatible input device", so the game took them for an Apple pad
-  and used the wrong buttons (LB confirmed, the stick did nothing). XInput
-  pads now get the Xbox buttons. `type=xbox`, `ps4` or `ps5` under
-  `[controller]` forces the button table for any controller.
-- **Button icons** (#7, #24, #46): Xbox and PlayStation icons instead of
-  "Button8" (thanks to Blind77a, #39), and `icons=xbox`, `playstation` or
-  `nintendo` under `[controller]` picks them.
-- **Black screen after the Konami logo** (#43, #47): a `#` in the game
-  folder's path cut the paths of the game's data there, so the title never
-  loaded. Folders with `#` now work; `%` and accented letters were tested too.
-- **Movies** (#15, #47): a movie that can't be played (a GPU or Proton
-  decoder that fails) is skipped instead of leaving a dead "An error happened
-  when reading the video" window or a black screen.
-- **Movie volume** (#16): movies follow the game's music volume, and
-  `movie_volume` under `[audio]` scales them further.
-- **Debug menu**: "Add event coins" gives the seasonal event, Boss Rush and
-  Arena coins (#32).
-- Builds natively on Windows; BUILDING.md covers every step (#45).
+Fixes for most of the issues reported since 1.1.0.
 
-Checked again on this version:
+- Missing effects are back: water, fog, coins, flames, enemy attacks... (#20, #26, #28, #29, #44, #48). If you added `GOSR_SPFX_NOCULL=1` to `Play.bat`, you can remove it
+- Flames are no longer drawn behind torches and pillars (#48)
+- T-pose in the hub and roster: characters stuck in it get their animation back (#1, #25, #36, #41, #42, #50)
+- Xbox controllers over Bluetooth get the right buttons (#51). New `type=` setting in `gosr.ini` to force xbox, ps4 or ps5
+- Xbox and PlayStation button icons (#7, #24, #46, thanks Blind77a for #39). New `icons=` setting to pick them
+- Black screen after the Konami logo when the game folder had a `#` in its name (#43, #47)
+- Videos that can't be played are skipped instead of getting stuck on the error (#15, #47)
+- Video volume follows the music volume (#16)
+- Debug menu: Add event coins (#32)
+- Can be built on Windows now, see BUILDING.md (#45)
 
-- **RP and XP icons in the Difficulty window** (#6) show properly; they were
-  fixed along with the button icons (#39).
-- **Maria's walk** (#10) plays at 60 fps, the default since 1.0.8. If you
-  changed `fps` in `gosr.ini`, set it back to 60.
-- **Attacks that only deal 1 damage in Chapter IV** (#34): that's the game's
-  own damage rule, not a bug. Damage is your attack minus the enemy's
-  defense, 1 at the least, and Chapter IV's enemies have much more defense.
-  With a character well under the recommended power (shown in red before a
-  quest), every hit does 1. Same quest, same enemies: a character above the
-  recommended power deals hundreds.
+About some other issues:
 
-Update: extract into a new folder and run `Setup.bat` again, your save is kept.
+- #6 (white RP/XP icons): fixed with the button icons
+- #10 (Maria's walk): fine at 60 fps, which is the default. If you changed `fps` in `gosr.ini`, put it back to 60
+- #34 (1 damage in Chapter IV): not a bug, your power is too low compared to the recommended one (shown in red before the quest). The same stage with a strong enough character does normal damage
+
+To update: extract into a new folder and run `Setup.bat` again, your save is kept.
 Download `GoSRecomp-1.2.0.zip` below (not "Source code").
 
-## A last word
+## Last word
 
-I've been working for a while to address the issues people reported, so
-thanks for those reports. I know most of the people interested in playing
-this have probably done so already, but since this is probably the last
-update I'll make, I wanted to leave it in a good state.
+I've been working for a while trying to address the issues people reported, so thanks for that. I know most of the people interested in playing this have probably already done so, but since it's probably the last update I'll do, I wanted to leave it in a good state.
 
-I'll say again that some of these things were pretty hard to fix, and I'm
-still very unsure about some of them: most of these problems never happened
-on my end. So while I hope this fixes some of them, some of you can probably
-still expect problems, and I'm sorry for that.
+I'll state again that it was pretty hard trying to fix some of these things, and I'm still very unsure about some of them, as most of these problems never happened on my end. So while I hope it fixed some, some of you can probably still expect problems, and I'm sorry for that.
 
-Anyway, happy 40th anniversary to Castlevania, and happy end-of-year holidays
-to everyone. Take care of your loved ones and of yourself.
+Anyway, happy 40th anniversary to Castlevania, and happy end of year holidays to everyone. Take care of your loved ones and yourself.
 
 # GoSRecomp 1.1.0
 
